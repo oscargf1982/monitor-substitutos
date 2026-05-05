@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor Substitutos – Francés Primaria</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f6f9; color: #333; }
+
+    header {
+      background: #003399;
+      color: white;
+      padding: 20px 30px;
+    }
+    header h1 { font-size: 1.4rem; }
+    header p { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+
+    .container { max-width: 900px; margin: 30px auto; padding: 0 20px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 15px;
+      margin-bottom: 30px;
+    }
+    .stat-card {
+      background: white;
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .stat-card .num { font-size: 2rem; font-weight: bold; color: #003399; }
+    .stat-card .label { font-size: 0.8rem; color: #888; margin-top: 4px; }
+
+    .section { background: white; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .section h2 { font-size: 1.1rem; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #f0f0f0; }
+
+    .historial-item {
+      border-left: 4px solid #003399;
+      padding: 10px 15px;
+      margin-bottom: 12px;
+      background: #f8f9ff;
+      border-radius: 0 8px 8px 0;
+    }
+    .historial-item.sin-cambios { border-left-color: #aaa; background: #f9f9f9; }
+    .historial-item .fecha { font-weight: bold; font-size: 0.95rem; }
+    .historial-item .resumen { font-size: 0.85rem; margin-top: 4px; color: #555; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      margin-right: 5px;
+    }
+    .badge.nuevo { background: #d4edda; color: #155724; }
+    .badge.eliminado { background: #f8d7da; color: #721c24; }
+    .badge.modificado { background: #fff3cd; color: #856404; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { background: #003399; color: white; padding: 8px 10px; text-align: left; }
+    td { padding: 7px 10px; border-bottom: 1px solid #eee; }
+    tr:nth-child(even) td { background: #f8f9ff; }
+    .ocupado-si { color: #856404; font-weight: bold; }
+    .ocupado-no { color: #155724; font-weight: bold; }
+
+    .refresh { font-size: 0.8rem; color: #888; text-align: right; margin-bottom: 15px; }
+    .loading { text-align: center; padding: 40px; color: #888; }
+    .error { color: #c00; text-align: center; padding: 20px; }
+
+    details summary { cursor: pointer; color: #003399; font-size: 0.85rem; margin-top: 6px; }
+    details ul { margin-top: 6px; margin-left: 20px; font-size: 0.82rem; color: #555; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📋 Monitor de Substitutos – Francés Primaria</h1>
+  <p>597033 · Lingua estranxeira: Francés · Mestres · Galicia</p>
+</header>
+
+<div class="container">
+  <div class="refresh" id="ultima-consulta">Cargando...</div>
+
+  <div class="stats" id="stats">
+    <div class="stat-card"><div class="num" id="total-personas">–</div><div class="label">Total en lista</div></div>
+    <div class="stat-card"><div class="num" id="total-ocupados">–</div><div class="label">Ocupados</div></div>
+    <div class="stat-card"><div class="num" id="total-libres">–</div><div class="label">Libres</div></div>
+    <div class="stat-card"><div class="num" id="total-consultas">–</div><div class="label">Consultas realizadas</div></div>
+  </div>
+
+  <div class="section">
+    <h2>🕐 Historial de cambios</h2>
+    <div id="historial"><div class="loading">Cargando historial...</div></div>
+  </div>
+
+  <div class="section">
+    <h2>👥 Lista actual completa</h2>
+    <div id="lista-tabla"><div class="loading">Cargando lista...</div></div>
+  </div>
+</div>
+
+<script>
+async function cargarDatos() {
+  try {
+    // Cargar lista actual
+    const r1 = await fetch('data/lista_actual.json?t=' + Date.now());
+    if (r1.ok) {
+      const datos = await r1.json();
+      mostrarLista(datos);
+    }
+
+    // Cargar historial
+    const r2 = await fetch('data/historial.json?t=' + Date.now());
+    if (r2.ok) {
+      const historial = await r2.json();
+      mostrarHistorial(historial);
+    }
+  } catch (e) {
+    document.getElementById('historial').innerHTML = '<div class="error">⚠️ No hay datos aún. El script se ejecutará en la próxima consulta programada.</div>';
+    document.getElementById('lista-tabla').innerHTML = '<div class="error">⚠️ No hay datos aún.</div>';
+  }
+}
+
+function mostrarLista(datos) {
+  document.getElementById('ultima-consulta').textContent =
+    '⏱ Última consulta: ' + (datos.fecha_ultima_consulta || 'desconocida');
+  document.getElementById('total-personas').textContent = datos.total || 0;
+
+  const personas = datos.personas || [];
+  const ocupados = personas.filter(p => p.ocupado === 'S').length;
+  const libres = personas.filter(p => p.ocupado === 'N').length;
+  document.getElementById('total-ocupados').textContent = ocupados;
+  document.getElementById('total-libres').textContent = libres;
+
+  if (!personas.length) return;
+
+  let html = '<table><thead><tr><th>#</th><th>Nombre</th><th>Linguas</th><th>Ocupado</th><th>Renuncia</th></tr></thead><tbody>';
+  for (const p of personas) {
+    const ocClass = p.ocupado === 'S' ? 'ocupado-si' : 'ocupado-no';
+    const ocText = p.ocupado === 'S' ? 'Sí' : 'No';
+    html += `<tr>
+      <td>${p.posicion}</td>
+      <td>${p.nombre}</td>
+      <td>${p.linguas || '–'}</td>
+      <td class="${ocClass}">${ocText}</td>
+      <td>${p.renuncia ? '⚠️ Sí' : '–'}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  document.getElementById('lista-tabla').innerHTML = html;
+}
+
+function mostrarHistorial(historial) {
+  document.getElementById('total-consultas').textContent = historial.length;
+
+  if (!historial.length) {
+    document.getElementById('historial').innerHTML = '<p style="color:#888">Aún no hay historial.</p>';
+    return;
+  }
+
+  // Mostrar del más reciente al más antiguo
+  const invertido = [...historial].reverse();
+  let html = '';
+
+  for (const h of invertido) {
+    const total = h.nuevos + h.eliminados + h.modificados;
+    const sinCambios = total === 0;
+
+    html += `<div class="historial-item ${sinCambios ? 'sin-cambios' : ''}">
+      <div class="fecha">${h.fecha} · Total en lista: ${h.total}</div>
+      <div class="resumen">`;
+
+    if (sinCambios) {
+      html += '<span style="color:#888">Sin cambios</span>';
+    } else {
+      if (h.nuevos > 0) html += `<span class="badge nuevo">+${h.nuevos} nuevos</span>`;
+      if (h.eliminados > 0) html += `<span class="badge eliminado">−${h.eliminados} eliminados</span>`;
+      if (h.modificados > 0) html += `<span class="badge modificado">~${h.modificados} modificados</span>`;
+
+      // Detalle expandible
+      if (h.detalle) {
+        html += '<details><summary>Ver detalle</summary><ul>';
+        for (const p of (h.detalle.nuevos || [])) html += `<li>✅ Nuevo: <strong>${p.nombre}</strong> (#${p.posicion})</li>`;
+        for (const p of (h.detalle.eliminados || [])) html += `<li>❌ Eliminado: <strong>${p.nombre}</strong></li>`;
+        for (const m of (h.detalle.modificados || [])) html += `<li>🔄 <strong>${m.nombre}</strong>: ${m.cambios.join(', ')}</li>`;
+        html += '</ul></details>';
+      }
+    }
+
+    html += '</div></div>';
+  }
+
+  document.getElementById('historial').innerHTML = html;
+}
+
+cargarDatos();
+</script>
+</body>
+</html>
